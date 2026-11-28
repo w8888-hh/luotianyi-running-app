@@ -127,3 +127,18 @@ coverage/
 .vercel
 .netlify
 .firebase/
+
+# ========================================
+# 安卓原生版（android-native）
+# ========================================
+# 本机 SDK 路径，每个人都不一样
+local.properties
+.gradle/
+captures/
+*.jks
+*.keystore
+
+# 素材：有版权的音乐不随源码发布（README 里有说明）
+android-native/app/src/main/assets/music/
+# 语音已在仓库根 voices/，不在这里再存一份
+android-native/app/src/main/assets/voices/

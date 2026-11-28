@@ -69,11 +69,16 @@
 
 到 [Releases](../../releases) 下载 APK，安卓 8.0 以上直接装。
 
-当前版本：**v1.4**（约 75 MB）
+当前版本：**v2.1 原生版**（原生重写，约 94 MB）· 上一版 **v1.4**（约 75 MB）
+
+v2.1 是把界面整套重写成安卓原生的版本（不用 WebView）：同样的玻璃质感四季花，改成逐帧序列 + 惰性解码，素材从 640 重渲到 1024，锐度指标 +23%，常驻内存稳在 40 MB 上下；赏花页的时间轴支持全程连续拖动；蓝牙心率带重做了扫描选信号最强、连接超时、断线退避重连。源码在 [android-native/](android-native/)。
 
 ```
-https://github.com/w8888-hh/luotianyi-running-app/releases/download/v1.4/luotianyi-running-v1.4.apk
+https://github.com/w8888-hh/luotianyi-running-app/releases
 ```
+
+> 两个版本并存：`v1.4` 是 Capacitor 壳（网页版塞进 WebView），`v2.1` 是纯原生自绘。
+> 手机上有旧版的话直接覆盖安装即可，数据不会丢。
 
 > **2026-11-05 已替换同一个链接下的 APK**（`versionCode 9`，版本仍是 v1.4）。
 > 这次只改蓝牙心率这一块：设备列表改用广播里的真实名称（安卓 9 上 `getName()` 拿不到没配对设备的名字，
@@ -120,6 +125,7 @@ running_app/
 │   └── music_meta.json      # 内置音乐的 BPM / 时长
 ├── voices/                  # 洛天依语音（16 句 wav）
 ├── android/                 # 自己写的安卓原生代码（通知条插件等）
+├── android-native/          # v2.1 原生版整套源码（纯 Java Canvas，无 WebView）
 ├── legacy/                  # 早期的拆分版（index.html + app.js + style.css），仅留档
 ├── docs/                    # 引擎 API 文档、语音脚本清单
 ├── _validate.js             # 语法 + 关键成员存在性校验
