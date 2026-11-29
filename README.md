@@ -71,6 +71,8 @@
 
 当前版本：**v2.1 原生版**（原生重写，约 94 MB）· 上一版 **v1.4**（约 75 MB）
 
+v2.1.0 的安装包：[`luotianyi-running-v2.1-native.apk`](../../releases/download/v2.1.0/luotianyi-running-v2.1-native.apk)（包名 `com.cory.ltyrun.nativeapp`，可与 v1.4 共存安装）
+
 v2.1 是把界面整套重写成安卓原生的版本（不用 WebView）：同样的玻璃质感四季花，改成逐帧序列 + 惰性解码，素材从 640 重渲到 1024，锐度指标 +23%，常驻内存稳在 40 MB 上下；赏花页的时间轴支持全程连续拖动；蓝牙心率带重做了扫描选信号最强、连接超时、断线退避重连。源码在 [android-native/](android-native/)。
 
 ```
@@ -103,7 +105,17 @@ python -m http.server 8000
 
 ### 自己编译 APK
 
-前置：Node 18+、JDK 17、Android SDK。
+**v2.1 原生版（推荐）** —— 纯 Java + Canvas，不需要 Node：
+
+```bash
+cd android-native
+./gradlew assembleRelease        # Windows: gradlew.bat assembleRelease
+# 产物 app/build/outputs/apk/release/app-release.apk
+```
+
+前置只要 JDK 17 + Android SDK（compileSdk 34）并设好 `ANDROID_HOME`。素材说明（哪些进了仓库、哪些要自己补）见 [android-native/README.md](android-native/README.md)。
+
+**v1.4 Capacitor 版** —— 网页版塞进 WebView，需要 Node：
 
 ```bash
 npx cap sync android
