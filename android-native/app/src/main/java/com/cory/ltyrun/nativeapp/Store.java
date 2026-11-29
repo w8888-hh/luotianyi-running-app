@@ -47,12 +47,14 @@ final class Store {
     static int bgMode = 0;              /* 0 季节渐变 / 1 图片 */
     static int bgPick = 0;              /* 0..3 内置立绘 / 4 自定义文件(bgCustom) */
     static String bgCustom = "";        /* 自定义背景图绝对路径，空 = 未导入 */
-    static boolean bgRotate = false;
+    static int bgRotate = 0;            /* 内置背景切换：0 固定 / 1 每日随机 / 2 按顺序轮换 */
     static int bgBlur = 8;
     static int bgDim = 28;
     static boolean guideDone = false;
     static boolean keepAwake = true;
-    static int season = -1;             /* -1 = 按当前月份自动 */
+    static int season = -1;             /* -1 = 按当前月份自动；0..3 = 用户手动锁定 */
+    /** 自定义主题色 "#RRGGBB"；空 = 跟随季节（网页版 ⑪） */
+    static String accent = "";
     static String runMode = "guide";    /* guide 跟天依跑 / follow 天依跟你跑 / custom 自定义 */
 
     /* 歌单 */
@@ -101,12 +103,13 @@ final class Store {
             bgPick = 0;
             if (bgMode == 1) bgMode = 1; /* 图片模式保留，落到内置第一张 */
         }
-        bgRotate = sp.getBoolean("bgrot", false);
+        bgRotate = sp.getInt("bgrot2", 0);
         bgBlur = sp.getInt("bgblur", 8);
         bgDim = sp.getInt("bgdim", 28);
         guideDone = sp.getBoolean("guide", false);
         keepAwake = sp.getBoolean("awake", true);
         season = sp.getInt("season", -1);
+        accent = sp.getString("accent", "");
         runMode = sp.getString("runmode", "guide");
 
         playlists.clear();
@@ -145,12 +148,13 @@ final class Store {
         e.putInt("bgmode", bgMode);
         e.putInt("bgpick", bgPick);
         e.putString("bgcustom", bgCustom);
-        e.putBoolean("bgrot", bgRotate);
+        e.putInt("bgrot2", bgRotate);
         e.putInt("bgblur", bgBlur);
         e.putInt("bgdim", bgDim);
         e.putBoolean("guide", guideDone);
         e.putBoolean("awake", keepAwake);
         e.putInt("season", season);
+        e.putString("accent", accent);
         e.putString("runmode", runMode);
 
         JSONArray a = new JSONArray();
@@ -300,10 +304,12 @@ final class Store {
         bgMode = 0;
         bgPick = 0;
         bgCustom = "";
-        bgRotate = false;
+        bgRotate = 0;
         bgBlur = 8;
         bgDim = 28;
         quality = 0;
+        season = -1;
+        accent = "";
         save();
         try { c.getSharedPreferences("lty_lib", Context.MODE_PRIVATE).edit().clear().apply(); } catch (Exception e) { }
     }

@@ -21,7 +21,7 @@ public class HrSheet extends FrameLayout implements Hr.Listener {
 
     private final MainActivity a;
     private final Player p;
-    private TextView bigVal, statusTxt, connBtnTxt;
+    private TextView bigVal, statusTxt, connBtnTxt, guide;
     private Chart chart;
     private TextView chartHint;
     private LinearLayout histRow;
@@ -140,6 +140,12 @@ public class HrSheet extends FrameLayout implements Hr.Listener {
         btns.addView(add, alp);
         panel.addView(btns);
 
+        /* 连接引导：不写清楚，打开面板只会看到一个红按钮，不知道要先开手表广播 */
+        guide = U.tv("① 手表/手环里打开「心率广播」\n② 手机蓝牙保持开启\n③ 点上面的按钮，10 秒内自动连信号最强的那个", 9.5f, T.TX3, false);
+        guide.setPadding(0, U.dp(9), 0, U.dp(2));
+        guide.setLineSpacing(U.dp(4), 1f);
+        panel.addView(guide);
+
         /* 曲线 */
         FrameLayout chartBox = new FrameLayout(a);
         chart = new Chart(a);
@@ -212,7 +218,11 @@ public class HrSheet extends FrameLayout implements Hr.Listener {
     private void paint() {
         int last = Hr.last();
         bigVal.setText(last > 0 ? String.valueOf(last) : "--");
-        statusTxt.setText(Hr.connected() ? "实时 · 已连接" : "未连接");
+        boolean conn = Hr.connected();
+        if (conn) statusTxt.setText("实时 · 已连接");
+        /* 已连上就把「怎么连」收起来，按钮跟着变成断开 —— 否则重开面板还是一片引导，像没连上 */
+        if (guide != null) guide.setVisibility(conn ? View.GONE : View.VISIBLE);
+        connBtnTxt.setText(conn ? "断开" : "连接心率带");
 
         List<Float> d = new ArrayList<>();
         List<Integer> h = Hr.history();
@@ -237,6 +247,16 @@ public class HrSheet extends FrameLayout implements Hr.Listener {
 
     @Override public void onStatus(String text, boolean connected) {
         statusTxt.setText(text);
-        connBtnTxt.setText(connected ? "断开" : "连接心率带");
+        if (connected) {
+            connBtnTxt.setText("断开");
+            if (guide != null) guide.setVisibility(View.GONE);
+        } else if (text.contains("搜索") || text.contains("发现")) {
+            connBtnTxt.setText("搜索中…");
+        } else if (text.startsWith("连接 ")) {
+            connBtnTxt.setText("连接中…");
+        } else {
+            connBtnTxt.setText("连接心率带");
+            if (guide != null) guide.setVisibility(View.VISIBLE);
+        }
     }
 }

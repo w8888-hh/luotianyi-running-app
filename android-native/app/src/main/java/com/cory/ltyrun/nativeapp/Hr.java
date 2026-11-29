@@ -203,7 +203,8 @@ final class Hr {
         scanning = false;
         stopScan();
         if (FOUND.isEmpty()) {
-            status("没找到心率带 · 可以先手动记录", false);
+            status("没搜到心率设备 · 确认手表里「心率广播」已打开，再点一次连接", false);
+            android.util.Log.d("HrBLE", "扫描 4.5s 结束，0 个设备");
             return;
         }
         String want = ctx.getSharedPreferences("lty_store_v1", Context.MODE_PRIVATE)
@@ -304,6 +305,8 @@ final class Hr {
                     } catch (SecurityException e) { }
                 }
                 FOUND.add(r);
+                android.util.Log.d("HrBLE", "发现 " + name(r.getDevice()) + " rssi="
+                        + r.getRssi() + " 累计=" + FOUND.size());
                 status("发现 " + FOUND.size() + " 个心率设备，信号最强的优先…", false);
             } catch (Exception e) { }
         }
@@ -317,6 +320,7 @@ final class Hr {
     private static final BluetoothGattCallback gattCb = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g, int st, int ns) {
             if (ns == BluetoothGatt.STATE_CONNECTED) {
+                android.util.Log.d("HrBLE", "已连上 gatt，开始发现服务");
                 if (connTimer != null) { UI.removeCallbacks(connTimer); connTimer = null; }
                 /*
                  * 只 catch SecurityException 是不够的：这条回调跑在蓝牙 binder 线程上，
@@ -330,6 +334,7 @@ final class Hr {
                     retryOrFail("服务发现失败");
                 }
             } else if (ns == BluetoothGatt.STATE_DISCONNECTED) {
+                android.util.Log.d("HrBLE", "断开 st=" + st + " closing=" + closing + " retries=" + retries);
                 if (closing) {
                     closeGatt();
                     status("未连接", false);
@@ -372,6 +377,7 @@ final class Hr {
                 }
                 connected = true;
                 retries = 0;
+                android.util.Log.d("HrBLE", "订阅成功，已连接 " + name(g.getDevice()));
                 try {
                     ctx.getSharedPreferences("lty_store_v1", Context.MODE_PRIVATE)
                             .edit().putString("hrmac", g.getDevice().getAddress()).apply();

@@ -156,9 +156,10 @@ public class SportView extends LinearLayout implements MainActivity.Page, Player
         modeChip = U.chip(modeLabel(Store.runMode), 9.5f, T.ACC_INK,
                 T.alpha(T.ACC, 0.13f), T.alpha(T.ACC, 0.20f));
         chipRow.addView(modeChip);
-        songPill = U.tv("♪ 未播放音乐", 9.5f, T.TX3, false);
+        songPill = U.tv("♪ 未播放音乐", 9.5f, T.TX2, false);
         songPill.setPadding(U.dp(8), 0, 0, 0);
         songPill.setSingleLine(true);
+        U.readable(songPill);
         chipRow.addView(songPill, U.lpw(1f));
 
         /* 环形计时 */

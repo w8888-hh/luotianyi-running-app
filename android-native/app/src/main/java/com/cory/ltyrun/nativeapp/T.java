@@ -23,10 +23,15 @@ final class T {
     static final int CARD = 0xF7FFFFFF;        /* 列表项这类要更实的白 */
     static final int BD_W = 0xEFFFFFFF;        /* 白色内高光边 */
 
-    /* ---------- 文字三级（带 alpha，叠在任意底上都与网页一致） ---------- */
+    /*
+     * 文字三级（带 alpha）。原来是 60% / 36% —— 在纯色底上和网页一致，
+     * 但背景换成照片后（用户现在就是自定义花图），36% 的灰字直接糊进花纹里，
+     * 就是「有文字看不清」。整体抬到 75% / 54%：层级还在（100 > 75 > 54），
+     * 但任何明暗的背景上都能读。
+     */
     static final int TX = 0xFF241F35;
-    static final int TX2 = 0x99241F35;         /* 60% */
-    static final int TX3 = 0x5C241F35;         /* 36% */
+    static final int TX2 = 0xBE241F35;         /* 75% */
+    static final int TX3 = 0x8A241F35;         /* 54% */
 
     /* ---------- 洛天依蓝：所有「数据」用 ---------- */
     static final int LUO = 0xFF2E93D6;
@@ -72,14 +77,68 @@ final class T {
     static int ACC_D = SEASON[2][1];
     static int ACC_INK = SEASON[2][2];
 
+    /** 自定义主题色（"#RRGGBB"）；空串 = 跟随季节。对齐网页版 ⑪ 自定义主题色 */
+    static String customAccent = "";
+
     static final String[] TAB_NAME = {"首页", "赏花", "跑步", "音乐", "设置"};
+
+    /** 预设色板：第一格是「跟随季节」，其余与网页版 v7.js 的 PRESETS 一致 */
+    static final String[] PRESETS = {
+            "#66CCFF", "#E05C8C", "#12A184", "#E4711F", "#5E6DDB", "#2E93D6",
+            "#8B5CF6", "#E4546E", "#0EA5A4", "#F2C14E", "#3FA796", "#C06C84",
+            "#6C5CE7", "#F0783C", "#26A69A", "#EC407A", "#7E57C2",
+    };
 
     static void setSeason(int i) {
         if (i < 0 || i > 3) i = 2;
         season = i;
-        ACC = SEASON[i][0];
-        ACC_D = SEASON[i][1];
-        ACC_INK = SEASON[i][2];
+        paintAccent();
+    }
+
+    /**
+     * 设置自定义主题色；传空或非法值表示回到「跟随季节」。
+     *
+     * 推导规则与网页版 paintAccent() 逐条一致：
+     *   ACC     = 原色
+     *   ACC_D   = lighten(0.62)   —— 光晕、渐变、柔光底
+     *   ACC_INK = darken(0.30)    —— 浅底上的文字色（不压深就白字发虚）
+     */
+    static void setAccent(String hex) {
+        customAccent = normalizeHex(hex);
+        paintAccent();
+    }
+
+    /** 把 "#66ccff" / "66CCFF" / "#6cf" 统一成 "#66CCFF"；非法返回空串 */
+    static String normalizeHex(String hex) {
+        if (hex == null) return "";
+        String s = hex.trim().toUpperCase();
+        if (s.startsWith("#")) s = s.substring(1);
+        if (s.length() == 3) {
+            s = "" + s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+        }
+        if (s.length() != 6) return "";
+        for (int i = 0; i < 6; i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+            if (!ok) return "";
+        }
+        return "#" + s;
+    }
+
+    /** 按当前「季节 + 自定义色」重算三档色。所有换色路径都必须走这里 */
+    static void paintAccent() {
+        String hex = normalizeHex(customAccent);
+        if (hex.length() == 7) {
+            int c = Color.parseColor(hex);
+            ACC = c | 0xFF000000;
+            ACC_D = mix(ACC, 0xFFFFFFFF, 0.62f);   /* lighten .62 */
+            ACC_INK = mix(ACC, 0xFF000000, 0.30f); /* darken .30 */
+        } else {
+            int i = (season < 0 || season > 3) ? 2 : season;
+            ACC = SEASON[i][0];
+            ACC_D = SEASON[i][1];
+            ACC_INK = SEASON[i][2];
+        }
     }
 
     /** 页面底色上端的季节柔光 */

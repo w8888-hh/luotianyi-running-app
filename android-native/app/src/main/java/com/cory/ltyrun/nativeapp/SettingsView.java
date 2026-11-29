@@ -106,7 +106,7 @@ public class SettingsView extends LinearLayout implements MainActivity.Page {
         LinearLayout fxCard = card(col);
         fxCard.addView(sectionTitle("画面效果"));
         String[] fxName = {"实时渲染", "预渲染", "简洁模式"};
-        String[] fxDesc = {"光晕、呼吸、落影全开，最好看", "降帧播放，平衡观感与耗电", "关掉动效，只留定格的花"};
+        String[] fxDesc = {"辉光 + 落影 + 呼吸全开，最好看", "省掉落影，呼吸减半", "两层阴影都不画，只留花本体"};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
             LinearLayout r = U.row();
@@ -139,6 +139,8 @@ public class SettingsView extends LinearLayout implements MainActivity.Page {
                     Store.save();
                     paintFx();
                     a.applyQuality();
+                    /* 切档要有一句明确反馈：效果是柔和的，不给提示用户会以为没生效 */
+                    a.toast("已切到" + fxName[idx]);
                 }
             });
             fxRows[i] = r;
@@ -219,10 +221,34 @@ public class SettingsView extends LinearLayout implements MainActivity.Page {
         });
         bgTools.addView(clearBg);
 
+        /*
+         * 切换方式：Store.bgRotate 这个字段从网页版搬过来后一直是个死字段 ——
+         * 只有读写没有 UI，也没有任何地方真的按它换图。这里把入口和生效逻辑一起补上。
+         */
+        final String[] rotOpts = {"固定一张", "每日随机", "按顺序轮换"};
+        pickRow(bgCard, "切换方式",
+                rotOpts[Math.max(0, Math.min(2, Store.bgRotate))], rotOpts, new Pick() {
+                    @Override public void onPick(String v) {
+                        int idx = 0;
+                        for (int i = 0; i < rotOpts.length; i++) {
+                            if (rotOpts[i].equals(v)) { idx = i; break; }
+                        }
+                        Store.bgRotate = idx;
+                        Store.save();
+                        a.applyBg();
+                        buildBgPick();
+                    }
+                });
+
         sliderRow(bgCard, "模糊", 0, 30, Store.bgBlur, new U.Slider.OnChange() {
             @Override public void onChange(int v, boolean fromUser) {
                 Store.bgBlur = v;
                 Store.save();
+                /*
+                 * 原来只存了值，从没通知背景层 —— 滑杆拖到底画面纹丝不动，
+                 * 用户直接判定「模糊不能用」。必须把值送进绘制管线。
+                 */
+                bg.setBlur(v);
             }
         });
         sliderRow(bgCard, "遮罩", 0, 80, Store.bgDim, new U.Slider.OnChange() {
@@ -232,6 +258,9 @@ public class SettingsView extends LinearLayout implements MainActivity.Page {
                 bg.setDim(v);
             }
         });
+
+        /* 主题色（网页版 ⑪：预设色板 / 手输色号 / 从当前背景取色） */
+        buildAccentCard(col);
 
         /* 声音 */
         LinearLayout voiceCard = card(col);
@@ -390,6 +419,170 @@ public class SettingsView extends LinearLayout implements MainActivity.Page {
         return t;
     }
 
+    /* ---------------- 主题色（网页版 ⑪ 自定义主题色 + 从背景取色） ---------------- */
+
+    private final java.util.List<TextView> accSw = new java.util.ArrayList<>();
+    private final java.util.List<String> accHex = new java.util.ArrayList<>();
+    private LinearLayout accPickRow;
+
+    /** 预设色板 + 手输色号 + 从当前背景取色；色块一行 6 个 */
+    private void buildAccentCard(LinearLayout col) {
+        LinearLayout card = card(col);
+        card.addView(sectionTitle("主题色"));
+        TextView tip = U.tv("默认跟着季节走。点色块直接换，也可以输入色号（如 66CCFF）。",
+                9.5f, T.TX3, false);
+        tip.setPadding(0, U.dp(6), 0, U.dp(2));
+        card.addView(tip);
+
+        /* 第一格「跟随季节」用空串占位，后面是预设色 */
+        String[] cells = new String[T.PRESETS.length + 1];
+        cells[0] = "";
+        System.arraycopy(T.PRESETS, 0, cells, 1, T.PRESETS.length);
+
+        LinearLayout row = null;
+        for (int i = 0; i < cells.length; i++) {
+            if (i % 6 == 0) {
+                row = U.row();
+                LinearLayout.LayoutParams rlp = U.matchH();
+                rlp.topMargin = U.dp(6);
+                card.addView(row, rlp);
+            }
+            final String hex = cells[i];
+            TextView sw = new TextView(a);
+            sw.setGravity(Gravity.CENTER);
+            sw.setTextSize(11);
+            sw.setTypeface(Typeface.DEFAULT_BOLD);
+            sw.setShadowLayer(U.dp(2), 0, U.dp(1), 0x99000000);   /* 浅色块上白勾也看得见 */
+            if (hex.isEmpty()) {
+                GradientDrawable g = new GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR, new int[]{0xFFF8BE93, 0xFF7FC9F5});
+                g.setCornerRadius(U.dp(10));
+                sw.setBackground(g);
+            } else {
+                sw.setBackground(U.shape(Color.parseColor(hex), 10));
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, U.dp(34), 1f);
+            lp.rightMargin = U.dp(6);
+            row.addView(sw, lp);
+            sw.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) { pickAccent(hex); }
+            });
+            accSw.add(sw);
+            accHex.add(hex);
+        }
+
+        /* 手输色号 */
+        LinearLayout hexRow = U.row();
+        hexRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams hlp = U.matchH();
+        hlp.topMargin = U.dp(10);
+        card.addView(hexRow, hlp);
+
+        final EditText hexIn = new EditText(a);
+        hexIn.setHint("66CCFF");
+        hexIn.setTextSize(12f);
+        hexIn.setSingleLine(true);
+        hexIn.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        hexIn.setPadding(U.dp(12), U.dp(8), U.dp(12), U.dp(8));
+        hexIn.setBackground(U.shape(0xFFFFFFFF, 12));
+        hexIn.setHintTextColor(T.TX3);
+        hexIn.setTextColor(T.TX);
+        hexRow.addView(hexIn, U.lpw(1f));
+
+        TextView applyHex = U.tv("应用", 11, T.ACC_INK, true);
+        applyHex.setBackground(U.shape(T.alpha(T.ACC, 0.12f), 12));
+        applyHex.setPadding(U.dp(16), U.dp(9), U.dp(16), U.dp(9));
+        LinearLayout.LayoutParams alp = U.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.leftMargin = U.dp(8);
+        hexRow.addView(applyHex, alp);
+        applyHex.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) {
+                String hex = T.normalizeHex(hexIn.getText().toString());
+                if (hex.length() != 7) { a.toast("色号要是 6 位，比如 66CCFF"); return; }
+                pickAccent(hex);
+                hexIn.setText("");
+            }
+        });
+
+        /* 从当前背景取色 */
+        TextView fromBg = U.tv("从当前背景取色", 11, T.ACC_INK, true);
+        fromBg.setGravity(Gravity.CENTER);
+        fromBg.setPadding(0, U.dp(10), 0, U.dp(10));
+        fromBg.setBackground(U.shape(T.alpha(T.ACC, 0.12f), 12));
+        LinearLayout.LayoutParams flp = U.matchH();
+        flp.topMargin = U.dp(10);
+        card.addView(fromBg, flp);
+        fromBg.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) { pickFromBg(); }
+        });
+
+        accPickRow = U.row();
+        accPickRow.setVisibility(View.GONE);
+        LinearLayout.LayoutParams plp = U.matchH();
+        plp.topMargin = U.dp(8);
+        card.addView(accPickRow, plp);
+
+        paintAccentDots();
+    }
+
+    /** hex 为空 = 回到跟随季节 */
+    private void pickAccent(String hex) {
+        Store.accent = T.normalizeHex(hex);
+        Store.save();
+        a.applyAccent(Store.accent);
+        paintAccentDots();
+        a.toast(Store.accent.isEmpty() ? "主题色跟随季节" : ("主题色 " + Store.accent));
+    }
+
+    private void paintAccentDots() {
+        String cur = Store.accent == null ? "" : Store.accent;
+        for (int i = 0; i < accSw.size(); i++) {
+            String h = accHex.get(i);
+            boolean on = h.isEmpty() ? cur.isEmpty() : h.equalsIgnoreCase(cur);
+            TextView v = accSw.get(i);
+            v.setText(on ? "✓" : (h.isEmpty() ? "季" : ""));
+            v.setTextColor(0xFFFFFFFF);
+        }
+    }
+
+    /** 从当前生效的背景图里挑 6 个候选主题色，首个直接应用（与网页版行为一致） */
+    private void pickFromBg() {
+        String path;
+        boolean isAsset;
+        if (Store.bgMode == 1 && Store.bgPick == 4 && !Store.bgCustom.isEmpty()
+                && new File(Store.bgCustom).exists()) {
+            path = Store.bgCustom;
+            isAsset = false;
+        } else if (Store.bgMode == 1) {
+            int idx = Math.max(0, Math.min(BgView.IMGS.length - 1, Store.bgPick));
+            path = BgView.IMGS[idx];
+            isAsset = true;
+        } else {
+            a.toast("先在下面选一张背景图，再取色");
+            return;
+        }
+        String[] cols = ColorPick.from(a, path, isAsset, 6);
+        if (cols.length == 0) {
+            a.toast("这张图颜色太素，取不出合适的主题色");
+            return;
+        }
+        accPickRow.removeAllViews();
+        accPickRow.setVisibility(View.VISIBLE);
+        for (final String hex : cols) {
+            TextView sw = new TextView(a);
+            sw.setBackground(U.shape(Color.parseColor(hex), 10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, U.dp(30), 1f);
+            lp.rightMargin = U.dp(6);
+            accPickRow.addView(sw, lp);
+            sw.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) { pickAccent(hex); }
+            });
+        }
+        pickAccent(cols[0]);
+        a.toast("取到 " + cols.length + " 个颜色，点色块可换");
+    }
+
     /** bgMode=1 时按 bgPick 应用背景：4=自定义文件，0..3=内置立绘 */
     private void applyBgImage() {
         if (Store.bgPick == 4 && !Store.bgCustom.isEmpty()) {
@@ -442,9 +635,11 @@ public class SettingsView extends LinearLayout implements MainActivity.Page {
                 @Override public void onClick(View v) {
                     Store.bgMode = 1;
                     Store.bgPick = idx;
+                    /* 手动点了一张 = 明确要这张，轮换模式要退回「固定」，
+                       否则 daily/sequence 会把它换成今天轮到的那张，用户会以为点错了 */
+                    Store.bgRotate = 0;
                     Store.save();
-                    bg.setImageIndex(idx);
-                    bg.setDim(Store.bgDim);
+                    a.applyBg();
                     buildBgPick();
                 }
             });
@@ -468,9 +663,9 @@ public class SettingsView extends LinearLayout implements MainActivity.Page {
                 @Override public void onClick(View v) {
                     Store.bgMode = 1;
                     Store.bgPick = 4;
+                    Store.bgRotate = 0;
                     Store.save();
-                    bg.setImageFile(Store.bgCustom);
-                    bg.setDim(Store.bgDim);
+                    a.applyBg();
                     buildBgPick();
                 }
             });

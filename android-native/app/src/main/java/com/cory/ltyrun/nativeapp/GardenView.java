@@ -54,6 +54,7 @@ public class GardenView extends ScrollView implements MainActivity.Page {
         TextView back = U.tv("‹  花历", 12, T.TX2, true);
         back.setBackground(U.shape(T.alpha(0xFF584C7C, 0.06f), 14));
         back.setPadding(U.dp(12), U.dp(7), U.dp(12), U.dp(7));
+        U.readable(back);
         back.setOnClickListener(new OnClickListener() {
             @Override public void onClick(View v) { a.openOverlay(new AtlasView(a)); }
         });
@@ -109,8 +110,9 @@ public class GardenView extends ScrollView implements MainActivity.Page {
         pctTxt.setBackground(U.glass(99));
         pctTxt.setPadding(U.dp(13), U.dp(5), U.dp(13), U.dp(5));
         U.shadow(pctTxt, 6, 0x356A548C);
-        capTxt = U.tv("第 2 月 · 绽放中", 9.5f, T.TX3, false);
+        capTxt = U.tv("第 2 月 · 绽放中", 9.5f, T.TX2, false);
         capTxt.setGravity(Gravity.CENTER);
+        U.readable(capTxt);
         bot.addView(pctTxt);
         LinearLayout.LayoutParams caplp = U.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -127,9 +129,10 @@ public class GardenView extends ScrollView implements MainActivity.Page {
         LinearLayout.LayoutParams nlp = U.matchH();
         nlp.topMargin = U.dp(2);
         col.addView(name, nlp);
-        desc = U.tv(T.FLOWER_SUB[T.season], 11, T.TX3, false);
+        desc = U.tv(T.FLOWER_SUB[T.season], 11, T.TX2, false);
         desc.setGravity(Gravity.CENTER);
         desc.setPadding(0, U.dp(5), 0, 0);
+        U.readable(desc);
         col.addView(desc);
 
         /* 收集 */
@@ -141,9 +144,10 @@ public class GardenView extends ScrollView implements MainActivity.Page {
         collect = U.row();
         collect.setGravity(Gravity.CENTER);
         cwrap.addView(collect);
-        TextView cnote = U.tv("每季三朵 · 每月开满即收集", 9.5f, T.TX3, false);
+        TextView cnote = U.tv("每季三朵 · 每月开满即收集", 9.5f, T.TX2, false);
         cnote.setGravity(Gravity.CENTER);
         cnote.setPadding(0, U.dp(7), 0, 0);
+        U.readable(cnote);
         cwrap.addView(cnote);
 
         /* 绽放轨迹 */
@@ -201,7 +205,7 @@ public class GardenView extends ScrollView implements MainActivity.Page {
         monthLbl = U.tv("", 9, T.TX3, false);
         monthLbl.setVisibility(View.GONE);
         mrow.addView(monthLbl);
-        mrow.addView(U.tv("左右拖动，预览整季绽放", 9, T.TX3, false), U.lpw(1f));
+        mrow.addView(U.tv("左右拖动，预览整季绽放", 9, T.TX2, false), U.lpw(1f));
         tlCard.addView(mrow);
 
         /* CTA */

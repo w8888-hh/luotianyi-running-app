@@ -93,6 +93,8 @@ public class FlowerView extends View {
     private float progress = -1;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final RectF dst = new RectF();
+    /** 辉光/落影单独的目标框（要外扩一点画，不能和花本体共用一个 RectF） */
+    private final RectF dstFx = new RectF();
     private String loading = "";
     private OnReady onReady;
     private boolean readyFired = false;
@@ -414,7 +416,18 @@ public class FlowerView extends View {
                     new int[]{T.alpha(0xFF60488C, 0.20f), T.alpha(0xFF60488C, 0f)},
                     new float[]{0f, 1f}, Shader.TileMode.CLAMP);
         }
-        float pulse = quality == 2 ? 1f : 1f + 0.035f * (float) Math.sin((now - t0) / 1500.0);
+        /*
+         * 三档之间必须能一眼看出差别。
+         * 原来三档只差「帧间隔 ×1.8」和 3.5% 的光晕呼吸 —— 而花开到 100% 之前画面本来就是
+         * 定格的，帧率差异根本不存在，所以用户实测「三个效果压根没区别」。
+         * 现在把差异落在能看见的地方：
+         *   0 实时渲染：辉光 + 脚下落影 + 呼吸全开
+         *   1 预渲染  ：保留辉光、抽掉落影，呼吸幅度减半周期拉长
+         *   2 简洁模式：两层都不画，只留花本体
+         */
+        float amp = quality == 0 ? 0.055f : (quality == 1 ? 0.022f : 0f);
+        float period = quality == 1 ? 3000f : 1500f;
+        float pulse = 1f + amp * (float) Math.sin((now - t0) / period);
         c.save();
         c.scale(pulse, pulse, cx, cy);
         haloPaint.setShader(haloShader);
@@ -497,18 +510,32 @@ public class FlowerView extends View {
         float top = (h - dh) / 2f;
         dst.set(left, top, left + dw, top + dh);
 
-        /* 两层形状 drop-shadow（网页版同款）：先画落影和辉光，再画花本体压在上面。
-           浓度压到 0.16 / 0.18 —— 这是「边缘一层薄晕」，不是「整片雾」。 */
-        ensureGlow(b, lastShownIdx);
-        if (glowSmall != null) {
-            glowPaint.setAlpha((int) (255 * 0.16f));
-            c.drawBitmap(glowSmall, null, dst, glowPaint);
+        /*
+         * 两层形状 drop-shadow（网页版同款）：先画落影和辉光，再画花本体压在上面。
+         *
+         * 原来两层都是「同尺寸 + 0.16/0.18 浓度」，实机上就是沿花瓣一圈几乎看不见的
+         * 细晕 —— 用户连着两次说「三个效果压根没区别」，根因就在这里：
+         * 静帧里唯一的差别被压到了噪声级别。现在把实时档的辉光外扩 6%、浓度提到
+         * 0.34，落影下移 20dp、外扩 3%、浓度 0.30，让「有光有影」和「只有花」一眼能分。
+         * 预渲染仍是一层薄辉光（0.18），简洁（quality==2）两层都不画。
+         */
+        if (quality < 2) ensureGlow(b, lastShownIdx);
+        if (quality < 2 && glowSmall != null) {
+            if (quality == 0) {
+                float gx = dw * 0.06f, gy = dh * 0.06f;
+                dstFx.set(left - gx, top - gy, left + dw + gx, top + dh + gy);
+                glowPaint.setAlpha((int) (255 * 0.34f));
+                c.drawBitmap(glowSmall, null, dstFx, glowPaint);
+            } else {
+                glowPaint.setAlpha((int) (255 * 0.18f));
+                c.drawBitmap(glowSmall, null, dst, glowPaint);
+            }
         }
-        if (shadeSmall != null) {
-            dst.set(left, top + U.dp(12), left + dw, top + dh + U.dp(12));
-            glowPaint.setAlpha((int) (255 * 0.18f));
-            c.drawBitmap(shadeSmall, null, dst, glowPaint);
-            dst.set(left, top, left + dw, top + dh);   /* 还原，画本体 */
+        if (quality == 0 && shadeSmall != null) {
+            float sx = dw * 0.03f, sy = U.dp(20);
+            dstFx.set(left - sx, top + sy, left + dw + sx, top + dh + sy);
+            glowPaint.setAlpha((int) (255 * 0.30f));
+            c.drawBitmap(shadeSmall, null, dstFx, glowPaint);
             glowPaint.setAlpha(255);
         }
 

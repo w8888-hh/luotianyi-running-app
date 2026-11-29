@@ -67,8 +67,9 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
         head.addView(imp);
         addView(head);
 
-        subLine = U.tv("", 10, T.TX3, false);
+        subLine = U.tv("", 10, T.TX2, false);
         subLine.setPadding(0, U.dp(4), 0, U.dp(10));
+        U.readable(subLine);
         addView(subLine);
 
         /* 三栏切换 */
@@ -247,8 +248,9 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
     /* ---------------- 列表零件 ---------------- */
 
     private void addHead(String s) {
-        TextView t = U.tv(s, 10, T.TX3, true);
+        TextView t = U.tv(s, 10, T.TX2, true);
         t.setLetterSpacing(0.06f);
+        U.readable(t);
         LinearLayout.LayoutParams lp = U.matchH();
         lp.topMargin = U.dp(12);
         lp.bottomMargin = U.dp(7);
@@ -256,8 +258,9 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
     }
 
     private void addFoot(String s) {
-        TextView t = U.tv(s, 9.5f, T.TX3, false);
+        TextView t = U.tv(s, 9.5f, T.TX2, false);
         t.setLineSpacing(U.dp(3), 1f);
+        U.readable(t);
         LinearLayout.LayoutParams lp = U.matchH();
         lp.topMargin = U.dp(10);
         listBox.addView(t, lp);
@@ -297,6 +300,7 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
         t1.setGravity(Gravity.CENTER);
         TextView t2 = U.tv("mp3 / wav / m4a / flac / ogg / aac · 可一次多选", 9.5f, T.TX3, false);
         t2.setGravity(Gravity.CENTER);
+        U.readable(t2);
         t2.setPadding(0, U.dp(4), 0, U.dp(10));
         TextView btn = U.tv("导入音乐", 11, Color.WHITE, true);
         btn.setGravity(Gravity.CENTER);
@@ -339,9 +343,10 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
     }
 
     private void empty(String text) {
-        TextView t = U.tv(text, 11, T.TX3, false);
+        TextView t = U.tv(text, 11, T.TX2, false);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, U.dp(60), 0, U.dp(60));
+        U.readable(t);
         listBox.addView(t, U.matchH());
     }
 
@@ -349,7 +354,15 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
         LinearLayout item = U.row();
         item.setPadding(U.dp(12), U.dp(10), U.dp(8), U.dp(10));
         boolean on = idx == player.index();
-        item.setBackground(U.shape(on ? T.alpha(T.ACC, 0.10f) : T.CARD, 16));
+        /*
+         * 当前播放行原来用「10% 主题色」当底 + 主题深色文字。背景一旦换成图片
+         * （尤其是同色系的花图），整行文字直接糊进背景里 —— 用户反馈「有文字看不清」
+         * 最刺眼的就是这里。改成不透明白底 + 主题色描边，文字用和其他行一样的深色，
+         * 靠「跳动的三根竖条 + 描边」来区分当前曲，任何背景下都读得清。
+         */
+        android.graphics.drawable.GradientDrawable onBg = U.shape(on ? T.PAPER : T.CARD, 16);
+        if (on) onBg.setStroke(U.dp(1.4f), T.alpha(T.ACC, 0.55f));
+        item.setBackground(onBg);
         if (!on) U.shadow(item, 3, 0x1F6A548C);
         LinearLayout.LayoutParams ilp = U.matchH();
         ilp.bottomMargin = U.dp(6);
@@ -540,6 +553,7 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
                             }
                         }
                         Lib.save(a);
+                        BpmTable.remember(a, s.name, r.bpm);
                         rebuild();
                         a.toast("识别结果 " + r.bpm + " BPM · 置信 "
                                 + Math.round(r.conf * 100) + "%");
@@ -550,20 +564,75 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
     }
 
     private void analyzeAll() {
-        if (analyzing) { a.toast("正在识别中"); return; }
+        analyzeAll(false);
+    }
+
+    /**
+     * 批量补齐 BPM。用户的明确要求：<b>不要让用户一个个去点「识别」</b>。
+     *
+     * 流程固定为三步：
+     *   ① 先比对数据库 —— 内置预制表 + 本机识别过的缓存（BpmTable.lookup 两层都查），
+     *      命中就直接写进去，一个字节音频都不用读；
+     *   ② 库里没有的，才在后台真正跑音频分析（Bpm.analyze）；
+     *   ③ 结果写回 Lib 和 BpmTable，下次同名歌直接命中。
+     *
+     * silent = 自动触发（进页面/导入后）时为 true，不弹起止提示，只在副标题上显示进度。
+     */
+    private void analyzeAll(final boolean silent) {
+        if (analyzing) {
+            if (!silent) a.toast("正在识别中，稍等");
+            return;
+        }
         final List<Player.Song> todo = new java.util.ArrayList<>();
         for (Player.Song s : player.songs()) if (s.bpm <= 0) todo.add(s);
-        if (todo.isEmpty()) { a.toast("没有待识别的歌"); return; }
+        if (todo.isEmpty()) {
+            if (!silent) a.toast("没有待识别的歌");
+            return;
+        }
 
         analyzing = true;
-        a.toast("开始识别 " + todo.size() + " 首，别退出这一页");
+        if (!silent) a.toast("开始识别 " + todo.size() + " 首，别退出这一页");
+
         new Thread(new Runnable() {
             @Override public void run() {
+                /* ① 先查库：命中就定值，剩下的才需要算 */
+                int hit = 0;
+                for (Player.Song s : todo) {
+                    int v = BpmTable.lookup(s.name);
+                    if (v <= 0) continue;
+                    s.bpm = v;
+                    s.bpmSrc = "table";
+                    hit++;
+                    for (Lib.Track t : Lib.tracks) {
+                        if (t.path.equals(s.isAsset() ? s.asset : s.path)) {
+                            t.bpm = v;
+                            t.src = "table";
+                        }
+                    }
+                }
+                if (hit > 0) {
+                    Lib.save(a);
+                    final int h = hit;
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            rebuild();
+                            if (!silent) a.toast("曲库里直接查到 " + h + " 首");
+                        }
+                    });
+                }
+
+                /* ② 库里没有的，本地算 */
                 int done = 0;
                 for (final Player.Song s : todo) {
-                    final Bpm.Result r = Bpm.analyze(a, s.isAsset() ? s.asset : s.path, s.isAsset());
                     done++;
+                    if (s.bpm > 0) continue;      /* 第一遍已经查到 */
                     final int d = done;
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            if (subLine != null) subLine.setText("识别中 " + d + "/" + todo.size());
+                        }
+                    });
+                    final Bpm.Result r = Bpm.analyze(a, s.isAsset() ? s.asset : s.path, s.isAsset());
                     ui.post(new Runnable() {
                         @Override public void run() {
                             if (r != null && r.bpm > 0) {
@@ -576,8 +645,8 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
                                     }
                                 }
                                 Lib.save(a);
+                                BpmTable.remember(a, s.name, r.bpm);
                             }
-                            subLine.setText("识别中 " + d + "/" + todo.size());
                         }
                     });
                 }
@@ -585,12 +654,31 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
                     @Override public void run() {
                         analyzing = false;
                         rebuild();
-                        a.toast("识别完成");
+                        if (!silent) a.toast("识别完成");
                     }
                 });
             }
         }).start();
     }
+
+    /**
+     * 进页面时自动补算：只要还有没 BPM 的歌就自己跑，不用用户催。
+     * 用 autoStarted 兜住，避免每次 rebuild 都重入。
+     */
+    private void autoAnalyze() {
+        if (analyzing || autoStarted) return;
+        boolean need = false;
+        for (Lib.Track t : Lib.tracks) {
+            if (t.bpm <= 0) { need = true; break; }
+        }
+        if (!need) return;
+        autoStarted = true;
+        ui.postDelayed(new Runnable() {
+            @Override public void run() { analyzeAll(true); }
+        }, 600);
+    }
+
+    private boolean autoStarted;
 
     private void editBpm(final Player.Song s) {
         final EditText et = new EditText(a);
@@ -719,6 +807,13 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
         player.setList(Lib.toSongs());
         rebuild();
         a.toast(n > 0 ? ("已导入 " + n + " 首") : "没有导入成功");
+
+        /* 导入即自动识别：曲库里没查到 BPM 的，立刻排队分析，不用再手点 */
+        if (n > 0) {
+            boolean todo = false;
+            for (Lib.Track t : Lib.tracks) if (t.bpm <= 0) todo = true;
+            if (todo) analyzeAll();
+        }
     }
 
     /* ---------------- 回调 ---------------- */
@@ -735,5 +830,9 @@ public class MusicView extends LinearLayout implements MainActivity.Page, Player
         ui.post(new Runnable() { @Override public void run() { syncBar(); } });
     }
 
-    @Override public void onShown() { rebuild(); }
+    @Override public void onShown() {
+        rebuild();
+        /* 一进来就把还没 BPM 的歌自己补上，不等用户点「识别」 */
+        autoAnalyze();
+    }
 }

@@ -1,5 +1,10 @@
 package com.cory.ltyrun.nativeapp;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONObject;
+
 import java.util.HashMap;
 
 /** BPM 预制表：与网页版 ext.js 里的表逐条一致（由脚本生成，别手改） */
@@ -7,6 +12,9 @@ final class BpmTable {
 
     static final HashMap<String, Integer> RAW = new HashMap<>();
     static final HashMap<String, Integer> NORM = new HashMap<>();
+    /** 本机识别过、已记住的结果，键为归一化曲名 */
+    static final HashMap<String, Integer> USER = new HashMap<>();
+    private static final String SP = "bpm_user";
 
     static {
         HashMap<String, Integer> m = RAW;
@@ -243,6 +251,8 @@ final class BpmTable {
         if (n.length() == 0) return 0;
         Integer exact = NORM.get(n);
         if (exact != null) return exact;
+        Integer mine = USER.get(n);
+        if (mine != null) return mine;
 
         int best = 0, bestLen = 0;
         for (String k : NORM.keySet()) {
@@ -254,8 +264,50 @@ final class BpmTable {
                 bestLen = k.length();
             }
         }
+        if (best > 0) return best;
+        /* 内置表没命中，再在「本机识别过」的库里模糊找一遍 */
+        for (String k : USER.keySet()) {
+            if (k.length() < 2 || k.equals(n)) continue;
+            boolean tail = n.length() > k.length() && n.endsWith(k);
+            boolean mid = k.length() >= 4 && n.contains(k) && (float) k.length() / n.length() >= 0.5f;
+            if ((tail || mid) && k.length() > bestLen) {
+                best = USER.get(k);
+                bestLen = k.length();
+            }
+        }
         return best;
     }
 
-    static int size() { return NORM.size(); }
+    /** 启动时把上次识别过的结果读回内存 */
+    static void init(Context c) {
+        USER.clear();
+        try {
+            SharedPreferences sp = c.getSharedPreferences(SP, Context.MODE_PRIVATE);
+            JSONObject o = new JSONObject(sp.getString("map", "{}"));
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                int v = o.optInt(k, 0);
+                if (v > 0) USER.put(k, v);
+            }
+        } catch (Exception e) { }
+    }
+
+    /** 本机识别成功后记住，下次同名歌直接命中，不再重复分析 */
+    static void remember(Context c, String name, int bpm) {
+        if (bpm <= 0) return;
+        String n = norm(name);
+        if (n.length() == 0) return;
+        if (NORM.containsKey(n)) return;      /* 内置表更可靠，不覆盖 */
+        if (USER.containsKey(n) && USER.get(n) == bpm) return;
+        USER.put(n, bpm);
+        try {
+            SharedPreferences sp = c.getSharedPreferences(SP, Context.MODE_PRIVATE);
+            JSONObject o = new JSONObject(sp.getString("map", "{}"));
+            o.put(n, bpm);
+            sp.edit().putString("map", o.toString()).apply();
+        } catch (Exception e) { }
+    }
+
+    static int size() { return NORM.size() + USER.size(); }
 }

@@ -131,6 +131,17 @@ final class U {
 
     /* ---------------- 文本 ---------------- */
 
+    /**
+     * 浮在背景图上的文字：补一层白色柔光。
+     *
+     * 背景换成自定义图片后（尤其是花图、立绘），浅灰的次要文字会直接糊进花纹里 ——
+     * 用户反馈的「有文字看不清」就是这类位置。白色柔光相当于给文字描了一层光边，
+     * 深色文字在任何明暗的背景上都能读出来；实心卡片里的文字不需要。
+     */
+    static void readable(TextView t) {
+        t.setShadowLayer(dp(5), 0, dp(1), 0xE6FFFFFF);
+    }
+
     static TextView tv(String text, float sp, int color, boolean bold) {
         TextView t = new TextView(ctx);
         t.setText(text);

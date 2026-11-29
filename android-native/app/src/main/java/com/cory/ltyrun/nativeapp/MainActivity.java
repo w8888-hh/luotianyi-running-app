@@ -38,6 +38,8 @@ public class MainActivity extends Activity {
     final NavIcon[] icons = new NavIcon[5];
     final TextView[] labels = new TextView[5];
     int tab = 0;
+    /** 上次见到的月份，用于从后台回来时判断是否跨季 */
+    private int seasonMonth = -1;
 
     Player player;
     Metronome metro;
@@ -51,12 +53,21 @@ public class MainActivity extends Activity {
         U.init(this);
         Store.load(this);
 
-        int si = Store.season >= 0 ? Store.season : autoSeason();
+        /*
+         * 季节：Store.season < 0 = 没手动选过 → 按当前月份自动；
+         * >= 0 说明用户在赏花页/首页手动切过季，要保留他的选择（上一个版本漏了这个判断，
+         * 每次启动都强行按月份覆盖，表现为「手动换季节/主题色没了」）。
+         */
+        int si = Store.season >= 0 ? Math.min(3, Store.season) : autoSeason();
         T.setSeason(si);
+        /* 自定义主题色优先于季节色（与网页版 ⑪ 一致） */
+        if (Store.accent != null && Store.accent.length() > 0) T.setAccent(Store.accent);
+        seasonMonth = Calendar.getInstance().get(Calendar.MONTH) + 1;
 
         player = new Player(this);
         metro = new Metronome();
         Lib.load(this);
+        BpmTable.init(this);
         player.setList(Lib.toSongs());
         player.setVolume(0.80f);
         Voice.init(this, player);
@@ -190,16 +201,35 @@ public class MainActivity extends Activity {
     void applyBg() {
         if (bg == null) return;
         bg.refreshTheme();
+        bg.setBlur(Store.bgBlur);
+        bg.setQuality(Store.quality);
         if (Store.bgMode == 1) {
             if (Store.bgPick == 4 && !Store.bgCustom.isEmpty()) {
                 bg.setImageFile(Store.bgCustom);
             } else {
-                bg.setImageIndex(Store.bgPick);
+                bg.setImageIndex(rotateIndex());
             }
             bg.setDim(Store.bgDim);
         } else {
             bg.setImageIndex(-1);
         }
+    }
+
+    /**
+     * 内置背景的实际索引。Store.bgRotate：0 固定 / 1 每日随机 / 2 按顺序轮换。
+     * 用「天」做种子，所以同一天内反复切页不会跳图，跨天才换。
+     */
+    private int rotateIndex() {
+        int n = BgView.IMGS.length;
+        int base = Math.max(0, Math.min(n - 1, Store.bgPick));
+        if (Store.bgRotate == 0) return base;
+        long day = System.currentTimeMillis() / 86400000L;
+        if (Store.bgRotate == 1) {
+            /* 乘法散列把连续的天数打散，避免「连着几天都是同一张」 */
+            long h = day * 2654435761L + base * 40503L;
+            return (int) Math.abs(h % n);
+        }
+        return (int) ((day + base) % n);
     }
 
     /* ---------------- 底部导航 ---------------- */
@@ -406,6 +436,33 @@ public class MainActivity extends Activity {
     void applyQuality() {
         if (pages[0] instanceof HomeView) ((HomeView) pages[0]).applyQuality();
         if (pages[1] instanceof GardenView) ((GardenView) pages[1]).applyQuality();
+        /* 背景极光层也吃档位：实时=漂移 / 预渲染=静止 / 简洁=隐藏 */
+        if (bg != null) bg.setQuality(Store.quality);
+    }
+
+    /**
+     * 换主题色（预设/色号/从背景取色都走这里）。
+     *
+     * 颜色在构造时就被写进各页的 TextView / Drawable 里，没法像网页版改 CSS 变量那样
+     * 即时生效，只能重建页面。但当前页（就是调用它的设置页）不能重建 —— 会把滚动位置
+     * 顶回顶部，用户正在点的色块也会跳走。所以只清掉其余四页，等下次切过去自然重建。
+     */
+    void applyAccent(String hex) {
+        T.setAccent(hex);
+        Store.accent = T.customAccent;
+        Store.save();
+        applyBg();                      /* 背景渐变顶部的季节柔光要跟着换 */
+        for (int i = 0; i < pages.length; i++) {
+            if (i == tab) continue;
+            releasePage(i);
+        }
+        paintNav();
+    }
+
+    private void releasePage(int i) {
+        if (pages[i] instanceof HomeView) ((HomeView) pages[i]).release();
+        if (pages[i] instanceof GardenView) ((GardenView) pages[i]).release();
+        pages[i] = null;
     }
 
     @Override
@@ -413,6 +470,21 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (pages[3] instanceof MusicView) ((MusicView) pages[3]).onPickResult(req, res, data);
         if (pages[4] instanceof SettingsView) ((SettingsView) pages[4]).onPickResult(req, res, data);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        /*
+         * 挂后台跨月回来时自动换季 —— 但只对「没手动选过季节」的人生效。
+         * 手动锁了季节（Store.season >= 0）却因为跨月被悄悄改掉，用户会当成 bug。
+         */
+        int m = Calendar.getInstance().get(Calendar.MONTH) + 1;
+        if (seasonMonth > 0 && seasonMonth != m && Store.season < 0) {
+            int si = autoSeason();
+            if (si != T.season) setSeason(si);
+        }
+        seasonMonth = m;
     }
 
     @Override

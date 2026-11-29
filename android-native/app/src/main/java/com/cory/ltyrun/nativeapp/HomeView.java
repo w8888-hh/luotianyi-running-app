@@ -63,8 +63,9 @@ public class HomeView extends ScrollView implements MainActivity.Page {
         LinearLayout ht = U.col();
         greet = U.tv("", 26, T.TX, true);
         greet.setLetterSpacing(-0.02f);
-        greetSub = U.tv("洛天依陪跑 · AUTUMN 2026", 10.5f, T.TX3, false);
+        greetSub = U.tv("洛天依陪跑 · AUTUMN 2026", 10.5f, T.TX2, false);
         greetSub.setLetterSpacing(0.14f);
+        U.readable(greetSub);
         greetSub.setPadding(0, U.dp(5), 0, 0);
         ht.addView(greet);
         ht.addView(greetSub);
@@ -139,6 +140,7 @@ public class HomeView extends ScrollView implements MainActivity.Page {
         flowerName = U.tv(T.FLOWER_TITLE[T.season], 23, T.TX, true);
         flowerName.setLetterSpacing(-0.02f);
         flowerSub = U.tv(T.FLOWER_SUB[T.season], 11.5f, T.TX2, false);
+        U.readable(flowerSub);
         flowerSub.setPadding(0, U.dp(5), 0, 0);
         mt.addView(flowerName);
         mt.addView(flowerSub);
